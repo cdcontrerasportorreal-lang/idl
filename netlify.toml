@@ -1,0 +1,10 @@
+[build]
+  # Netlify runs this build step, which injects the backend URL
+  # (STUDYSPHERE_API_BASE env var, set in Netlify's dashboard) into the
+  # shipped HTML and generates public/_headers with a scoped CSP.
+  # No secrets are used or required for the frontend build.
+  publish = "public"
+  command = "node scripts/inject-api-base.js"
+
+[build.environment]
+  NODE_VERSION = "20"

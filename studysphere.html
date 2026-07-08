@@ -1,0 +1,832 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none';">
+<title>StudySphere - Study Smarter, Together</title>
+<!-- Set this to your deployed backend URL before serving in production, e.g.
+     window.STUDYSPHERE_API_BASE = 'https://api.yourdomain.com';
+     Leave empty to call the API on the same origin as this page. -->
+<script>window.STUDYSPHERE_API_BASE = '';</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    --blue:#4f6bff; --blue2:#6a5cff; --purple:#8b5cf6; --purple2:#a78bfa;
+    --bg:#f5f6fb; --card:#ffffff; --text:#1e2130; --muted:#6b7280; --border:#e7e8f4;
+    --radius:18px; --shadow:0 8px 24px rgba(79,107,255,.10);
+    --grad: linear-gradient(135deg,var(--blue),var(--purple));
+  }
+  [data-theme="dark"]{
+    --bg:#12131c; --card:#1b1d2b; --text:#eef0ff; --muted:#a3a6c2; --border:#2a2d42;
+    --shadow:0 8px 24px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); transition:background .3s,color .3s;}
+  a{text-decoration:none; color:inherit;}
+  button{font-family:inherit; cursor:pointer; border:none;}
+  ::-webkit-scrollbar{width:8px;} ::-webkit-scrollbar-thumb{background:var(--purple2); border-radius:10px;}
+
+  /* ---------- Auth Screen ---------- */
+  #authScreen{min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--grad); padding:20px;}
+  .auth-card{background:var(--card); border-radius:24px; box-shadow:var(--shadow); padding:40px; width:100%; max-width:400px; animation:pop .4s ease;}
+  @keyframes pop{from{opacity:0; transform:scale(.92);} to{opacity:1; transform:scale(1);}}
+  .auth-logo{display:flex; align-items:center; gap:10px; justify-content:center; margin-bottom:8px;}
+  .auth-logo .icon{width:44px; height:44px; border-radius:14px; background:var(--grad); display:flex; align-items:center; justify-content:center; font-size:22px;}
+  .auth-logo h1{font-size:22px; background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .auth-sub{text-align:center; color:var(--muted); font-size:13px; margin-bottom:24px;}
+  .field{margin-bottom:14px;}
+  .field label{font-size:12px; font-weight:600; color:var(--muted); display:block; margin-bottom:6px;}
+  .field input{width:100%; padding:12px 14px; border-radius:12px; border:1.5px solid var(--border); background:var(--bg); color:var(--text); font-size:14px; outline:none; transition:.2s;}
+  .field input:focus{border-color:var(--blue);}
+  .btn-primary{width:100%; padding:13px; border-radius:12px; background:var(--grad); color:#fff; font-weight:700; font-size:14px; margin-top:6px; transition:.2s; box-shadow:0 6px 16px rgba(107,90,255,.35);}
+  .btn-primary:hover{transform:translateY(-2px); box-shadow:0 10px 20px rgba(107,90,255,.45);}
+  .auth-toggle{text-align:center; margin-top:16px; font-size:13px; color:var(--muted);}
+  .auth-toggle span{color:var(--blue); font-weight:700; cursor:pointer;}
+  .auth-error{color:#ef4444; font-size:12px; text-align:center; margin-top:8px; min-height:14px;}
+
+  /* ---------- App Shell ---------- */
+  #appScreen{display:none; min-height:100vh;}
+  .shell{display:flex; min-height:100vh;}
+  .sidebar{width:230px; background:var(--card); border-right:1px solid var(--border); padding:20px 14px; display:flex; flex-direction:column; position:sticky; top:0; height:100vh; transition:.3s;}
+  .side-logo{display:flex; align-items:center; gap:10px; padding:0 8px 20px; }
+  .side-logo .icon{width:36px; height:36px; border-radius:11px; background:var(--grad); display:flex; align-items:center; justify-content:center;}
+  .side-logo b{font-size:17px;}
+  .nav-item{display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:12px; color:var(--muted); font-size:14px; font-weight:600; margin-bottom:4px; transition:.2s; cursor:pointer;}
+  .nav-item:hover{background:var(--bg); color:var(--text);}
+  .nav-item.active{background:var(--grad); color:#fff; box-shadow:0 6px 14px rgba(107,90,255,.35);}
+  .nav-item .emoji{font-size:16px; width:20px; text-align:center;}
+  .sidebar-footer{margin-top:auto; padding-top:12px; border-top:1px solid var(--border);}
+  .streak-pill{display:flex; align-items:center; gap:8px; background:var(--bg); border-radius:12px; padding:10px; font-size:13px; font-weight:700; margin-bottom:8px;}
+  .logout-btn{width:100%; padding:10px; border-radius:12px; background:var(--bg); color:var(--muted); font-weight:600; font-size:13px;}
+  .logout-btn:hover{color:#ef4444;}
+
+  .main{flex:1; padding:26px 34px; max-width:100%; overflow-x:hidden;}
+  .topbar{display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px;}
+  .topbar h2{font-size:24px;}
+  .topbar .sub{color:var(--muted); font-size:13px; margin-top:2px;}
+  .top-actions{display:flex; align-items:center; gap:12px;}
+  .theme-toggle{width:44px; height:44px; border-radius:50%; background:var(--card); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; font-size:18px; box-shadow:var(--shadow); transition:.2s;}
+  .theme-toggle:hover{transform:rotate(20deg);}
+  .avatar-chip{display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--border); padding:6px 14px 6px 6px; border-radius:30px; font-size:13px; font-weight:600; box-shadow:var(--shadow);}
+  .avatar-chip .av{width:30px; height:30px; border-radius:50%; background:var(--grad); display:flex; align-items:center; justify-content:center; color:#fff; font-size:13px; font-weight:800;}
+
+  .grid{display:grid; gap:18px;}
+  .grid-4{grid-template-columns:repeat(4,1fr);}
+  .grid-3{grid-template-columns:repeat(3,1fr);}
+  .grid-2{grid-template-columns:2fr 1fr;}
+  @media(max-width:1100px){.grid-4{grid-template-columns:repeat(2,1fr);} .grid-3{grid-template-columns:1fr 1fr;} .grid-2{grid-template-columns:1fr;}}
+  @media(max-width:640px){.grid-4{grid-template-columns:1fr;} .grid-3{grid-template-columns:1fr;}}
+
+  .card{background:var(--card); border-radius:var(--radius); padding:22px; box-shadow:var(--shadow); border:1px solid var(--border); animation:fadeup .4s ease; transition:transform .2s, box-shadow .2s;}
+  .card:hover{transform:translateY(-3px); box-shadow:0 14px 30px rgba(79,107,255,.16);}
+  @keyframes fadeup{from{opacity:0; transform:translateY(14px);} to{opacity:1; transform:translateY(0);}}
+
+  .stat-card{display:flex; flex-direction:column; gap:6px;}
+  .stat-card .top{display:flex; justify-content:space-between; align-items:center;}
+  .stat-card .icon-badge{width:38px; height:38px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:18px; background:var(--grad); color:#fff;}
+  .stat-card .val{font-size:26px; font-weight:800;}
+  .stat-card .label{color:var(--muted); font-size:13px;}
+
+  .section-title{font-size:18px; font-weight:700; margin-bottom:14px; display:flex; align-items:center; gap:8px;}
+
+  .progressbar{width:100%; height:10px; background:var(--bg); border-radius:20px; overflow:hidden; margin-top:8px;}
+  .progressbar > div{height:100%; background:var(--grad); border-radius:20px; transition:width .5s ease;}
+
+  .feature-card{cursor:pointer;}
+  .feature-card .icon-badge{width:46px; height:46px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:22px; background:var(--grad); color:#fff; margin-bottom:12px;}
+  .feature-card h4{font-size:15px; margin-bottom:4px;}
+  .feature-card p{color:var(--muted); font-size:12.5px; line-height:1.4;}
+
+  .badge{display:inline-flex; align-items:center; gap:6px; background:var(--bg); border-radius:20px; padding:6px 12px; font-size:12px; font-weight:700; margin:3px;}
+  .badge.locked{opacity:.35;}
+
+  /* view sections */
+  .view{display:none; animation:fadeup .35s ease;}
+  .view.active{display:block;}
+
+  /* AI Tutor chat */
+  .chat-wrap{display:flex; flex-direction:column; height:calc(100vh - 170px); min-height:420px;}
+  .chat-log{flex:1; overflow-y:auto; padding:10px 4px; display:flex; flex-direction:column; gap:12px;}
+  .msg{max-width:75%; padding:12px 16px; border-radius:16px; font-size:14px; line-height:1.5; animation:fadeup .3s ease;}
+  .msg.user{align-self:flex-end; background:var(--grad); color:#fff; border-bottom-right-radius:4px;}
+  .msg.bot{align-self:flex-start; background:var(--bg); border:1px solid var(--border); border-bottom-left-radius:4px;}
+  .chat-input-row{display:flex; gap:10px; margin-top:14px;}
+  .chat-input-row input{flex:1; padding:14px 16px; border-radius:14px; border:1.5px solid var(--border); background:var(--bg); color:var(--text); font-size:14px; outline:none;}
+  .chat-input-row input:focus{border-color:var(--blue);}
+  .send-btn{padding:0 22px; border-radius:14px; background:var(--grad); color:#fff; font-weight:700;}
+
+  textarea, select{width:100%; padding:12px 14px; border-radius:12px; border:1.5px solid var(--border); background:var(--bg); color:var(--text); font-size:14px; outline:none; font-family:inherit;}
+  textarea:focus, select:focus{border-color:var(--blue);}
+  .btn{padding:11px 20px; border-radius:12px; background:var(--grad); color:#fff; font-weight:700; font-size:13.5px; transition:.2s;}
+  .btn:hover{transform:translateY(-2px);}
+  .btn.secondary{background:var(--bg); color:var(--text); border:1px solid var(--border);}
+
+  /* Flashcards */
+  .flip-card{width:100%; max-width:420px; height:220px; margin:20px auto; perspective:1000px; cursor:pointer;}
+  .flip-inner{position:relative; width:100%; height:100%; transition:transform .5s; transform-style:preserve-3d;}
+  .flip-card.flipped .flip-inner{transform:rotateY(180deg);}
+  .flip-front,.flip-back{position:absolute; inset:0; backface-visibility:hidden; border-radius:18px; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; font-size:17px; font-weight:600; box-shadow:var(--shadow);}
+  .flip-front{background:var(--grad); color:#fff;}
+  .flip-back{background:var(--card); border:1.5px solid var(--border); transform:rotateY(180deg);}
+  .fc-nav{display:flex; justify-content:center; gap:14px; margin-top:6px; align-items:center;}
+  .fc-nav button{width:40px; height:40px; border-radius:50%; background:var(--card); border:1px solid var(--border); box-shadow:var(--shadow);}
+
+  /* Quiz */
+  .quiz-opt{display:block; width:100%; text-align:left; padding:13px 16px; border-radius:12px; border:1.5px solid var(--border); background:var(--bg); margin-bottom:10px; font-size:14px; font-weight:600; transition:.2s;}
+  .quiz-opt:hover{border-color:var(--blue);}
+  .quiz-opt.correct{background:#22c55e33; border-color:#22c55e;}
+  .quiz-opt.wrong{background:#ef444433; border-color:#ef4444;}
+
+  /* Planner */
+  .task-row{display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; background:var(--bg); margin-bottom:8px;}
+  .task-row.done{opacity:.5; text-decoration:line-through;}
+  .task-row input[type=checkbox]{width:18px; height:18px; accent-color:var(--blue);}
+  .task-row .task-meta{margin-left:auto; font-size:11px; color:var(--muted); background:var(--card); padding:3px 8px; border-radius:8px;}
+
+  /* Pomodoro */
+  .timer-circle{width:220px; height:220px; border-radius:50%; margin:20px auto; display:flex; align-items:center; justify-content:center; background:conic-gradient(var(--blue) var(--deg,0deg), var(--bg) 0); position:relative;}
+  .timer-circle::before{content:''; position:absolute; width:186px; height:186px; border-radius:50%; background:var(--card);}
+  .timer-circle .time{position:relative; font-size:38px; font-weight:800;}
+  .pomo-controls{display:flex; justify-content:center; gap:10px; margin-top:14px;}
+  .pomo-mode-btn{padding:8px 16px; border-radius:20px; background:var(--bg); font-size:12px; font-weight:700; color:var(--muted);}
+  .pomo-mode-btn.active{background:var(--grad); color:#fff;}
+
+  /* Notes */
+  .note-card{border-left:4px solid var(--purple); background:var(--bg); border-radius:12px; padding:14px; margin-bottom:10px;}
+  .note-card h5{font-size:14px; margin-bottom:6px;}
+  .note-card p{font-size:12.5px; color:var(--muted); line-height:1.5; white-space:pre-wrap;}
+
+  /* Groups */
+  .group-card{display:flex; align-items:center; gap:14px;}
+  .group-avatar{width:48px; height:48px; border-radius:14px; background:var(--grad); display:flex; align-items:center; justify-content:center; font-size:20px; color:#fff;}
+
+  .modal-overlay{display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:100; align-items:center; justify-content:center; padding:20px;}
+  .modal-overlay.active{display:flex;}
+  .modal-box{background:var(--card); border-radius:18px; padding:26px; max-width:440px; width:100%; max-height:85vh; overflow-y:auto; box-shadow:var(--shadow); animation:pop .3s ease;}
+  .modal-box h3{margin-bottom:14px;}
+  .close-x{float:right; cursor:pointer; font-size:18px; color:var(--muted);}
+
+  .mobile-toggle{display:none;}
+  @media(max-width:880px){
+    .sidebar{position:fixed; left:-250px; z-index:50; box-shadow:0 0 30px rgba(0,0,0,.2);}
+    .sidebar.open{left:0;}
+    .mobile-toggle{display:flex; width:40px; height:40px; border-radius:12px; background:var(--card); border:1px solid var(--border); align-items:center; justify-content:center; font-size:18px;}
+    .main{padding:18px;}
+  }
+  .toast{position:fixed; bottom:24px; right:24px; background:var(--grad); color:#fff; padding:14px 20px; border-radius:14px; font-weight:700; font-size:14px; box-shadow:var(--shadow); z-index:200; animation:pop .3s ease;}
+</style>
+</head>
+<body>
+
+<!-- AUTH SCREEN -->
+<div id="authScreen">
+  <div class="auth-card">
+    <div class="auth-logo"><div class="icon">🎓</div><h1>StudySphere</h1></div>
+    <p class="auth-sub" id="authSub">Sign in to continue your study journey</p>
+    <div id="signupFields" style="display:none">
+      <div class="field"><label>Full Name</label><input id="regName" placeholder="Alex Johnson"></div>
+    </div>
+    <div class="field"><label>Email</label><input id="authEmail" placeholder="you@example.com"></div>
+    <div class="field"><label>Password</label><input id="authPass" type="password" placeholder="••••••••"></div>
+    <button class="btn-primary" id="authSubmit" onclick="submitAuth()">Sign In</button>
+    <div class="auth-error" id="authError"></div>
+    <div class="auth-toggle" id="authToggleText">Don't have an account? <span onclick="toggleAuthMode()">Sign up free</span></div>
+  </div>
+</div>
+
+<!-- APP SCREEN -->
+<div id="appScreen">
+  <div class="shell">
+    <div class="sidebar" id="sidebar">
+      <div class="side-logo"><div class="icon">🎓</div><b>StudySphere</b></div>
+      <div class="nav-item active" data-view="dashboard"><span class="emoji">📊</span> Dashboard</div>
+      <div class="nav-item" data-view="tutor"><span class="emoji">🤖</span> AI Tutor</div>
+      <div class="nav-item" data-view="pdf"><span class="emoji">📄</span> PDF Summarizer</div>
+      <div class="nav-item" data-view="flashcards"><span class="emoji">📝</span> Flashcards</div>
+      <div class="nav-item" data-view="quiz"><span class="emoji">❓</span> Quiz Generator</div>
+      <div class="nav-item" data-view="planner"><span class="emoji">📅</span> Homework Planner</div>
+      <div class="nav-item" data-view="pomodoro"><span class="emoji">⏱️</span> Pomodoro Timer</div>
+      <div class="nav-item" data-view="notes"><span class="emoji">📚</span> Notes Library</div>
+      <div class="nav-item" data-view="groups"><span class="emoji">👥</span> Study Groups</div>
+      <div class="sidebar-footer">
+        <div class="streak-pill">🔥 <span id="sideStreak">0</span> day streak</div>
+        <button class="logout-btn" onclick="logout()">🚪 Log out</button>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="topbar">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <button class="mobile-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+          <div>
+            <h2 id="viewTitle">Dashboard</h2>
+            <div class="sub" id="viewSub">Welcome back! Let's make today productive.</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button class="theme-toggle" onclick="toggleTheme()" id="themeBtn">🌙</button>
+          <div class="avatar-chip"><div class="av" id="avInit">A</div><span id="userNameChip">User</span></div>
+        </div>
+      </div>
+
+      <!-- DASHBOARD -->
+      <div class="view active" id="view-dashboard">
+        <div class="grid grid-4" style="margin-bottom:20px;">
+          <div class="card stat-card"><div class="top"><div class="icon-badge">⭐</div></div><div class="val" id="statXP">0</div><div class="label">Total XP</div></div>
+          <div class="card stat-card"><div class="top"><div class="icon-badge">🔥</div></div><div class="val" id="statStreak">0</div><div class="label">Day Streak</div></div>
+          <div class="card stat-card"><div class="top"><div class="icon-badge">🎯</div></div><div class="val" id="statGoals">0/3</div><div class="label">Daily Goals</div></div>
+          <div class="card stat-card"><div class="top"><div class="icon-badge">🏆</div></div><div class="val" id="statBadges">0</div><div class="label">Badges Earned</div></div>
+        </div>
+
+        <div class="grid grid-2" style="margin-bottom:20px;">
+          <div class="card">
+            <div class="section-title">🎯 Today's Goals</div>
+            <div id="goalsList"></div>
+          </div>
+          <div class="card">
+            <div class="section-title">🏆 Badges</div>
+            <div id="badgesList"></div>
+          </div>
+        </div>
+
+        <div class="section-title">Quick Actions</div>
+        <div class="grid grid-4">
+          <div class="card feature-card" onclick="switchView('tutor')"><div class="icon-badge">🤖</div><h4>AI Tutor</h4><p>Get instant help with homework questions.</p></div>
+          <div class="card feature-card" onclick="switchView('pdf')"><div class="icon-badge">📄</div><h4>Summarize a PDF</h4><p>Turn long readings into short summaries.</p></div>
+          <div class="card feature-card" onclick="switchView('flashcards')"><div class="icon-badge">📝</div><h4>Make Flashcards</h4><p>Auto-generate cards from your notes.</p></div>
+          <div class="card feature-card" onclick="switchView('quiz')"><div class="icon-badge">❓</div><h4>Take a Quiz</h4><p>Test yourself and earn XP.</p></div>
+        </div>
+      </div>
+
+      <!-- AI TUTOR -->
+      <div class="view" id="view-tutor">
+        <div class="card chat-wrap">
+          <div class="chat-log" id="chatLog"></div>
+          <div class="chat-input-row">
+            <input id="chatInput" placeholder="Ask about math, science, essays, anything..." onkeydown="if(event.key==='Enter')sendChat()">
+            <button class="send-btn" onclick="sendChat()">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PDF SUMMARIZER -->
+      <div class="view" id="view-pdf">
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="section-title">📄 Upload a PDF or Paste Text</div>
+            <input type="file" id="pdfFile" accept="application/pdf" style="margin-bottom:12px;">
+            <textarea id="pdfText" rows="8" placeholder="...or paste your text here to summarize"></textarea>
+            <button class="btn" style="margin-top:12px;" onclick="summarizeText()">✨ Summarize</button>
+          </div>
+          <div class="card">
+            <div class="section-title">📋 Summary</div>
+            <div id="pdfSummary" style="font-size:14px; line-height:1.6; color:var(--muted);">Your summary will appear here.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FLASHCARDS -->
+      <div class="view" id="view-flashcards">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="section-title">📝 Generate Flashcards</div>
+          <textarea id="fcInput" rows="4" placeholder="Paste notes as: Term: Definition (one per line)"></textarea>
+          <button class="btn" style="margin-top:12px;" onclick="generateFlashcards()">Generate Cards</button>
+        </div>
+        <div class="card" id="fcViewer" style="display:none; text-align:center;">
+          <div class="section-title" style="justify-content:center;">Card <span id="fcIndex">1</span> / <span id="fcTotal">1</span></div>
+          <div class="flip-card" id="flipCard" onclick="this.classList.toggle('flipped')">
+            <div class="flip-inner">
+              <div class="flip-front" id="fcFront"></div>
+              <div class="flip-back" id="fcBack"></div>
+            </div>
+          </div>
+          <div class="fc-nav">
+            <button onclick="fcNav(-1)">◀</button>
+            <button onclick="fcNav(1)">▶</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUIZ -->
+      <div class="view" id="view-quiz">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="section-title">❓ Generate a Quiz</div>
+          <textarea id="quizInput" rows="4" placeholder="Paste facts, one per line (e.g. The mitochondria is the powerhouse of the cell)"></textarea>
+          <button class="btn" style="margin-top:12px;" onclick="generateQuiz()">Generate Quiz</button>
+        </div>
+        <div class="card" id="quizViewer" style="display:none;">
+          <div class="section-title" id="quizProgress">Question 1/5</div>
+          <p id="quizQuestion" style="font-size:16px; font-weight:600; margin-bottom:16px;"></p>
+          <div id="quizOptions"></div>
+        </div>
+      </div>
+
+      <!-- PLANNER -->
+      <div class="view" id="view-planner">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="section-title">📅 Add Homework Task</div>
+          <div class="grid grid-3">
+            <input id="taskName" placeholder="Task name (e.g. Math worksheet)">
+            <input id="taskSubject" placeholder="Subject (e.g. Algebra)">
+            <input id="taskDue" type="date">
+          </div>
+          <button class="btn" style="margin-top:12px;" onclick="addTask()">➕ Add Task</button>
+        </div>
+        <div class="card">
+          <div class="section-title">📋 Your Tasks</div>
+          <div id="taskList"></div>
+        </div>
+      </div>
+
+      <!-- POMODORO -->
+      <div class="view" id="view-pomodoro">
+        <div class="card" style="max-width:420px; margin:0 auto; text-align:center;">
+          <div style="display:flex; justify-content:center; gap:10px; margin-bottom:6px;">
+            <button class="pomo-mode-btn active" data-mode="25" onclick="setPomoMode(25,this)">Focus 25</button>
+            <button class="pomo-mode-btn" data-mode="5" onclick="setPomoMode(5,this)">Break 5</button>
+            <button class="pomo-mode-btn" data-mode="15" onclick="setPomoMode(15,this)">Long 15</button>
+          </div>
+          <div class="timer-circle" id="timerCircle"><div class="time" id="timeDisplay">25:00</div></div>
+          <div class="pomo-controls">
+            <button class="btn" id="pomoStartBtn" onclick="pomoToggle()">Start</button>
+            <button class="btn secondary" onclick="pomoReset()">Reset</button>
+          </div>
+          <p style="margin-top:14px; color:var(--muted); font-size:13px;">Sessions completed today: <b id="pomoCount">0</b></p>
+        </div>
+      </div>
+
+      <!-- NOTES -->
+      <div class="view" id="view-notes">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="section-title">📚 New Note</div>
+          <input id="noteTitle" placeholder="Note title" style="margin-bottom:10px; width:100%; padding:12px 14px; border-radius:12px; border:1.5px solid var(--border); background:var(--bg); color:var(--text);">
+          <textarea id="noteBody" rows="4" placeholder="Write your note..."></textarea>
+          <button class="btn" style="margin-top:12px;" onclick="addNote()">Save Note</button>
+        </div>
+        <div class="grid grid-3" id="notesGrid"></div>
+      </div>
+
+      <!-- GROUPS -->
+      <div class="view" id="view-groups">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="section-title">👥 Create a Study Group</div>
+          <div class="grid grid-3">
+            <input id="groupName" placeholder="Group name">
+            <input id="groupSubject" placeholder="Subject">
+            <button class="btn" onclick="addGroup()">➕ Create Group</button>
+          </div>
+        </div>
+        <div class="grid grid-3" id="groupsGrid"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="badgeModal">
+  <div class="modal-box">
+    <span class="close-x" onclick="closeModal()">✕</span>
+    <h3>🏆 Badge Unlocked!</h3>
+    <p id="badgeModalText" style="color:var(--muted);"></p>
+  </div>
+</div>
+
+<script>
+/* ============ STORAGE HELPERS ============ */
+const DB_KEY='studysphere_users';
+const SESSION_KEY='studysphere_session';
+function getUsers(){ return JSON.parse(localStorage.getItem(DB_KEY)||'{}'); }
+function saveUsers(u){ localStorage.setItem(DB_KEY, JSON.stringify(u)); }
+function getSession(){ return localStorage.getItem(SESSION_KEY); }
+function userData(){ const u=getUsers(); return u[getSession()]; }
+function saveUserData(data){ const u=getUsers(); u[getSession()]=data; saveUsers(u); }
+
+/* ============ AUTH ============ */
+let isSignup=false;
+function toggleAuthMode(){
+  isSignup=!isSignup;
+  document.getElementById('signupFields').style.display = isSignup?'block':'none';
+  document.getElementById('authSub').textContent = isSignup? 'Create your free account':'Sign in to continue your study journey';
+  document.getElementById('authSubmit').textContent = isSignup? 'Create Free Account':'Sign In';
+  document.getElementById('authToggleText').innerHTML = isSignup? 'Already have an account? <span onclick="toggleAuthMode()">Sign in</span>':'Don\'t have an account? <span onclick="toggleAuthMode()">Sign up free</span>';
+  document.getElementById('authError').textContent='';
+}
+function submitAuth(){
+  const email=document.getElementById('authEmail').value.trim().toLowerCase();
+  const pass=document.getElementById('authPass').value;
+  const err=document.getElementById('authError');
+  err.textContent='';
+  if(!email||!pass){ err.textContent='Please fill in all fields.'; return; }
+  const users=getUsers();
+  if(isSignup){
+    const name=document.getElementById('regName').value.trim()||'Student';
+    if(users[email]){ err.textContent='An account with this email already exists.'; return; }
+    users[email]={ name, pass, xp:0, streak:1, lastActive: todayStr(), goals:defaultGoals(), badges:[], tasks:[], notes:[], groups:defaultGroups(), pomoCount:0, chat:[], theme:'light' };
+    saveUsers(users);
+    localStorage.setItem(SESSION_KEY,email);
+    boot();
+  } else {
+    if(!users[email] || users[email].pass!==pass){ err.textContent='Invalid email or password.'; return; }
+    localStorage.setItem(SESSION_KEY,email);
+    boot();
+  }
+}
+function logout(){ localStorage.removeItem(SESSION_KEY); location.reload(); }
+function defaultGoals(){ return [ {label:'Complete 1 Pomodoro session', done:false, key:'pomo'}, {label:'Review 5 flashcards', done:false, key:'flash'}, {label:'Chat with AI Tutor', done:false, key:'tutor'} ]; }
+function defaultGroups(){ return [ {name:'Calculus Crew', subject:'Math', members:6}, {name:'Bio Study Buddies', subject:'Biology', members:4} ]; }
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+
+/* ============ BOOT / STREAK ============ */
+function boot(){
+  const email=getSession();
+  if(!email || !getUsers()[email]){ return; }
+  document.getElementById('authScreen').style.display='none';
+  document.getElementById('appScreen').style.display='block';
+  let d=userData();
+  const today=todayStr();
+  if(d.lastActive!==today){
+    const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);
+    d.streak = d.lastActive===yesterday ? d.streak+1 : 1;
+    d.lastActive=today;
+    d.goals=defaultGoals();
+    saveUserData(d);
+  }
+  applyTheme(d.theme||'light');
+  document.getElementById('userNameChip').textContent=d.name;
+  document.getElementById('avInit').textContent=d.name.charAt(0).toUpperCase();
+  renderAll();
+}
+function toggleTheme(){
+  const d=userData(); d.theme = d.theme==='dark'?'light':'dark'; saveUserData(d); applyTheme(d.theme);
+}
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  document.getElementById('themeBtn').textContent = t==='dark'?'☀️':'🌙';
+}
+
+/* ============ NAV ============ */
+const titles={dashboard:['Dashboard',"Welcome back! Let's make today productive."],tutor:['AI Tutor','Ask any homework question and get instant help.'],pdf:['PDF Summarizer','Upload or paste text to get a quick summary.'],flashcards:['Flashcard Generator','Turn your notes into study cards.'],quiz:['Quiz Generator','Test your knowledge and earn XP.'],planner:['Homework Planner','Stay on top of your assignments.'],pomodoro:['Pomodoro Timer','Focus in short, productive bursts.'],notes:['Notes Library','All your notes in one place.'],groups:['Study Groups','Learn together with classmates.']};
+document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
+function switchView(v){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active', n.dataset.view===v));
+  document.querySelectorAll('.view').forEach(n=>n.classList.remove('active'));
+  document.getElementById('view-'+v).classList.add('active');
+  document.getElementById('viewTitle').textContent=titles[v][0];
+  document.getElementById('viewSub').textContent=titles[v][1];
+  document.getElementById('sidebar').classList.remove('open');
+}
+
+/* ============ XP / BADGES ============ */
+const BADGE_DEFS=[
+  {key:'first_chat', label:'First Question', emoji:'🤖', desc:'Asked the AI Tutor a question'},
+  {key:'flash_master', label:'Flashcard Master', emoji:'📝', desc:'Generated your first flashcard deck'},
+  {key:'quiz_whiz', label:'Quiz Whiz', emoji:'❓', desc:'Completed a full quiz'},
+  {key:'focus_fan', label:'Focus Fan', emoji:'⏱️', desc:'Completed a Pomodoro session'},
+  {key:'streak_3', label:'3-Day Streak', emoji:'🔥', desc:'Studied 3 days in a row'},
+  {key:'xp_100', label:'Century Club', emoji:'⭐', desc:'Earned 100 XP'},
+];
+function addXP(amount){
+  const d=userData(); d.xp=(d.xp||0)+amount; saveUserData(d);
+  checkBadges(); renderAll();
+  showToast('+'+amount+' XP earned! ⭐');
+}
+function unlockBadge(key){
+  const d=userData();
+  if(!d.badges.includes(key)){
+    d.badges.push(key); saveUserData(d);
+    const def=BADGE_DEFS.find(b=>b.key===key);
+    document.getElementById('badgeModalText').textContent=def.desc;
+    document.getElementById('badgeModal').classList.add('active');
+  }
+}
+function checkBadges(){
+  const d=userData();
+  if(d.xp>=100) unlockBadge('xp_100');
+  if(d.streak>=3) unlockBadge('streak_3');
+}
+function closeModal(){ document.getElementById('badgeModal').classList.remove('active'); renderAll(); }
+function completeGoal(key){
+  const d=userData();
+  const g=d.goals.find(x=>x.key===key);
+  if(g && !g.done){ g.done=true; saveUserData(d); addXP(10); }
+}
+function showToast(msg){
+  const t=document.createElement('div'); t.className='toast'; t.textContent=msg;
+  document.body.appendChild(t); setTimeout(()=>t.remove(),2500);
+}
+
+/* ============ RENDER ALL ============ */
+function renderAll(){
+  const d=userData(); if(!d) return;
+  document.getElementById('statXP').textContent=d.xp;
+  document.getElementById('statStreak').textContent=d.streak;
+  document.getElementById('sideStreak').textContent=d.streak;
+  document.getElementById('statGoals').textContent=d.goals.filter(g=>g.done).length+'/'+d.goals.length;
+  document.getElementById('statBadges').textContent=d.badges.length;
+
+  document.getElementById('goalsList').innerHTML = d.goals.map(g=>`
+    <div class="task-row ${g.done?'done':''}">
+      <input type="checkbox" ${g.done?'checked':''} onclick="completeGoal('${g.key}')" ${g.done?'disabled':''}>
+      <span>${g.label}</span>
+    </div>`).join('');
+
+  document.getElementById('badgesList').innerHTML = BADGE_DEFS.map(b=>`
+    <span class="badge ${d.badges.includes(b.key)?'':'locked'}">${b.emoji} ${b.label}</span>`).join('');
+
+  renderTasks(); renderNotes(); renderGroups(); renderChat();
+}
+
+/* ============ AI TUTOR (heuristic, offline) ============ */
+function renderChat(){
+  const d=userData();
+  const log=document.getElementById('chatLog');
+  if(d.chat.length===0){
+    d.chat=[{role:'bot', text:"Hi! I'm your StudySphere AI Tutor 🤖. Ask me a homework question — math, science, writing, anything — and I'll help you work through it step by step."}];
+  }
+  log.innerHTML = d.chat.map(m=>`<div class="msg ${m.role==='user'?'user':'bot'}">${m.text}</div>`).join('');
+  log.scrollTop=log.scrollHeight;
+}
+/* AI Tutor now calls a secure backend proxy — the Gemini API key never
+   touches the browser. Configure API_BASE to point at your deployed
+   StudySphere backend (see /server). Falls back to an offline canned
+   reply only if the backend is unreachable, so the UI never breaks. */
+const API_BASE = window.STUDYSPHERE_API_BASE || '';
+async function tutorReply(q, history){
+  try{
+    const res = await fetch(API_BASE + '/api/tutor', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ message: q, history: history.slice(-10) })
+    });
+    if(!res.ok){
+      const err = await res.json().catch(()=>({}));
+      throw new Error(err.error || 'Request failed');
+    }
+    const data = await res.json();
+    return data.reply || "Sorry, I couldn't generate a response. Please try again.";
+  }catch(e){
+    return "⚠️ I couldn't reach the AI tutor service right now. Please check your connection and try again in a moment.";
+  }
+}
+let chatBusy=false;
+async function sendChat(){
+  if(chatBusy) return;
+  const input=document.getElementById('chatInput');
+  const text=input.value.trim(); if(!text) return;
+  const d=userData();
+  if(!d.chat) d.chat=[];
+  d.chat.push({role:'user', text});
+  saveUserData(d);
+  renderChat();
+  input.value='';
+  chatBusy=true;
+  const d1=userData();
+  d1.chat.push({role:'bot', text:'…thinking'});
+  saveUserData(d1);
+  renderChat();
+  const historyForApi = d1.chat.slice(0,-1);
+  const reply = await tutorReply(text, historyForApi);
+  const d2=userData();
+  d2.chat[d2.chat.length-1] = {role:'bot', text:reply};
+  saveUserData(d2);
+  renderChat();
+  chatBusy=false;
+  unlockBadge('first_chat');
+  completeGoal('tutor');
+}
+
+/* ============ PDF SUMMARIZER ============ */
+document.getElementById('pdfFile').addEventListener('change', async (e)=>{
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=async function(){
+    const typedarray=new Uint8Array(this.result);
+    try{
+      const pdf=await pdfjsLib.getDocument({data:typedarray}).promise;
+      let text='';
+      for(let i=1;i<=pdf.numPages;i++){
+        const page=await pdf.getPage(i);
+        const content=await page.getTextContent();
+        text += content.items.map(it=>it.str).join(' ')+' ';
+      }
+      document.getElementById('pdfText').value=text.slice(0,20000);
+      showToast('PDF text extracted ✅');
+    }catch(err){ showToast('Could not read PDF.'); }
+  };
+  reader.readAsArrayBuffer(file);
+});
+function summarizeText(){
+  const text=document.getElementById('pdfText').value.trim();
+  if(!text){ showToast('Add some text first.'); return; }
+  const sentences=text.replace(/\s+/g,' ').split(/(?<=[.!?])\s+/).filter(s=>s.length>25);
+  const wordFreq={};
+  sentences.join(' ').toLowerCase().replace(/[^a-z0-9\s]/g,'').split(/\s+/).forEach(w=>{
+    if(w.length>3) wordFreq[w]=(wordFreq[w]||0)+1;
+  });
+  const scored=sentences.map(s=>{
+    let score=0; s.toLowerCase().split(/\s+/).forEach(w=>{ if(wordFreq[w]) score+=wordFreq[w]; });
+    return {s, score:score/(s.split(' ').length+1)};
+  });
+  scored.sort((a,b)=>b.score-a.score);
+  const topCount=Math.max(3, Math.min(6, Math.ceil(sentences.length*0.2)));
+  const top=scored.slice(0,topCount).map(x=>x.s);
+  const ordered=sentences.filter(s=>top.includes(s));
+  document.getElementById('pdfSummary').innerHTML = ordered.length? '• '+ordered.join('<br><br>• ') : 'Add more text for a better summary.';
+  addXP(15);
+}
+
+/* ============ FLASHCARDS ============ */
+let fcCards=[], fcIdx=0;
+function generateFlashcards(){
+  const raw=document.getElementById('fcInput').value.trim();
+  if(!raw){ showToast('Paste some notes first.'); return; }
+  fcCards = raw.split('\n').map(line=>{
+    const idx=line.indexOf(':');
+    if(idx>-1) return {front:line.slice(0,idx).trim(), back:line.slice(idx+1).trim()};
+    return {front:line.trim(), back:'(add a definition after a colon ":")'};
+  }).filter(c=>c.front);
+  if(fcCards.length===0){ showToast('No valid cards found.'); return; }
+  fcIdx=0;
+  document.getElementById('fcViewer').style.display='block';
+  document.getElementById('fcTotal').textContent=fcCards.length;
+  showCard();
+  unlockBadge('flash_master');
+  addXP(10);
+}
+function showCard(){
+  document.getElementById('flipCard').classList.remove('flipped');
+  document.getElementById('fcFront').textContent=fcCards[fcIdx].front;
+  document.getElementById('fcBack').textContent=fcCards[fcIdx].back;
+  document.getElementById('fcIndex').textContent=fcIdx+1;
+  if(fcIdx===Math.min(4,fcCards.length-1)) completeGoal('flash');
+}
+function fcNav(dir){
+  fcIdx = (fcIdx+dir+fcCards.length)%fcCards.length;
+  showCard();
+}
+
+/* ============ QUIZ ============ */
+let quizQuestions=[], quizIdx=0, quizScore=0;
+function generateQuiz(){
+  const raw=document.getElementById('quizInput').value.trim();
+  const lines=raw.split('\n').map(l=>l.trim()).filter(l=>l.length>10);
+  if(lines.length<2){ showToast('Add at least 2 fact lines.'); return; }
+  quizQuestions = lines.slice(0,8).map((line,i)=>{
+    const words=line.split(' ').filter(w=>w.length>4);
+    const blankWord = words[Math.floor(Math.random()*words.length)] || words[0] || 'answer';
+    const question = line.replace(blankWord, '_____');
+    const distractors = shuffle(lines.filter(l=>l!==line)).slice(0,2).map(l=>{
+      const w=l.split(' ').filter(x=>x.length>4); return w[Math.floor(Math.random()*w.length)]||'option';
+    });
+    const options=shuffle([blankWord, ...distractors].filter((v,i2,a)=>a.indexOf(v)===i2));
+    return {question, answer:blankWord, options: options.length>=2?options:[blankWord,'none of these']};
+  });
+  quizIdx=0; quizScore=0;
+  document.getElementById('quizViewer').style.display='block';
+  showQuizQuestion();
+}
+function shuffle(arr){ return arr.map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(v=>v[1]); }
+function showQuizQuestion(){
+  const q=quizQuestions[quizIdx];
+  document.getElementById('quizProgress').textContent=`Question ${quizIdx+1}/${quizQuestions.length}`;
+  document.getElementById('quizQuestion').textContent=q.question;
+  document.getElementById('quizOptions').innerHTML = q.options.map(o=>`<button class="quiz-opt" onclick="answerQuiz(this,'${o.replace(/'/g,"\\'")}')">${o}</button>`).join('');
+}
+function answerQuiz(btn, chosen){
+  const q=quizQuestions[quizIdx];
+  document.querySelectorAll('.quiz-opt').forEach(b=>b.onclick=null);
+  if(chosen===q.answer){ btn.classList.add('correct'); quizScore++; }
+  else{ btn.classList.add('wrong'); document.querySelectorAll('.quiz-opt').forEach(b=>{ if(b.textContent===q.answer) b.classList.add('correct'); }); }
+  setTimeout(()=>{
+    quizIdx++;
+    if(quizIdx<quizQuestions.length) showQuizQuestion();
+    else{
+      document.getElementById('quizQuestion').textContent=`Quiz complete! Score: ${quizScore}/${quizQuestions.length} 🎉`;
+      document.getElementById('quizOptions').innerHTML='<button class="btn" onclick="document.getElementById(\'view-quiz\').scrollIntoView()">Nice!</button>';
+      document.getElementById('quizProgress').textContent='Finished';
+      unlockBadge('quiz_whiz');
+      addXP(20);
+    }
+  },900);
+}
+
+/* ============ PLANNER ============ */
+function addTask(){
+  const name=document.getElementById('taskName').value.trim();
+  const subject=document.getElementById('taskSubject').value.trim();
+  const due=document.getElementById('taskDue').value;
+  if(!name){ showToast('Enter a task name.'); return; }
+  const d=userData();
+  d.tasks.push({name, subject, due, done:false, id:Date.now()});
+  saveUserData(d);
+  document.getElementById('taskName').value=''; document.getElementById('taskSubject').value=''; document.getElementById('taskDue').value='';
+  renderTasks();
+}
+function toggleTask(id){
+  const d=userData();
+  const t=d.tasks.find(x=>x.id===id); t.done=!t.done;
+  saveUserData(d);
+  if(t.done) addXP(5); else renderAll();
+  renderTasks();
+}
+function renderTasks(){
+  const d=userData();
+  const list=document.getElementById('taskList');
+  if(!d.tasks.length){ list.innerHTML='<p style="color:var(--muted); font-size:13px;">No tasks yet — add your first homework above!</p>'; return; }
+  list.innerHTML=d.tasks.slice().reverse().map(t=>`
+    <div class="task-row ${t.done?'done':''}">
+      <input type="checkbox" ${t.done?'checked':''} onclick="toggleTask(${t.id})">
+      <span>${t.name}${t.subject?' — '+t.subject:''}</span>
+      ${t.due?`<span class="task-meta">📅 ${t.due}</span>`:''}
+    </div>`).join('');
+}
+
+/* ============ POMODORO ============ */
+let pomoTotal=25*60, pomoRemaining=25*60, pomoRunning=false, pomoTimer=null;
+function setPomoMode(mins, btn){
+  document.querySelectorAll('.pomo-mode-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  pomoTotal=mins*60; pomoRemaining=mins*60; pomoRunning=false;
+  clearInterval(pomoTimer);
+  document.getElementById('pomoStartBtn').textContent='Start';
+  updatePomoDisplay();
+}
+function pomoToggle(){
+  pomoRunning=!pomoRunning;
+  document.getElementById('pomoStartBtn').textContent = pomoRunning?'Pause':'Start';
+  if(pomoRunning){
+    pomoTimer=setInterval(()=>{
+      pomoRemaining--;
+      updatePomoDisplay();
+      if(pomoRemaining<=0){
+        clearInterval(pomoTimer); pomoRunning=false;
+        document.getElementById('pomoStartBtn').textContent='Start';
+        const d=userData(); d.pomoCount=(d.pomoCount||0)+1; saveUserData(d);
+        document.getElementById('pomoCount').textContent=d.pomoCount;
+        unlockBadge('focus_fan'); completeGoal('pomo'); addXP(15);
+        showToast('Session complete! Great focus 🎉');
+        pomoRemaining=pomoTotal;
+      }
+    },1000);
+  } else clearInterval(pomoTimer);
+}
+function pomoReset(){
+  clearInterval(pomoTimer); pomoRunning=false; pomoRemaining=pomoTotal;
+  document.getElementById('pomoStartBtn').textContent='Start';
+  updatePomoDisplay();
+}
+function updatePomoDisplay(){
+  const m=Math.floor(pomoRemaining/60), s=pomoRemaining%60;
+  document.getElementById('timeDisplay').textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  const pct=1-(pomoRemaining/pomoTotal);
+  document.getElementById('timerCircle').style.setProperty('--deg',(pct*360)+'deg');
+}
+
+/* ============ NOTES ============ */
+function addNote(){
+  const title=document.getElementById('noteTitle').value.trim();
+  const body=document.getElementById('noteBody').value.trim();
+  if(!title||!body){ showToast('Add a title and note text.'); return; }
+  const d=userData();
+  d.notes.push({title, body, id:Date.now()});
+  saveUserData(d);
+  document.getElementById('noteTitle').value=''; document.getElementById('noteBody').value='';
+  renderNotes();
+  addXP(5);
+}
+function renderNotes(){
+  const d=userData();
+  const grid=document.getElementById('notesGrid');
+  if(!d.notes.length){ grid.innerHTML='<p style="color:var(--muted); font-size:13px;">No notes yet.</p>'; return; }
+  grid.innerHTML=d.notes.slice().reverse().map(n=>`
+    <div class="card note-card"><h5>${n.title}</h5><p>${n.body}</p></div>`).join('');
+}
+
+/* ============ GROUPS ============ */
+function addGroup(){
+  const name=document.getElementById('groupName').value.trim();
+  const subject=document.getElementById('groupSubject').value.trim();
+  if(!name){ showToast('Enter a group name.'); return; }
+  const d=userData();
+  d.groups.push({name, subject:subject||'General', members:1});
+  saveUserData(d);
+  document.getElementById('groupName').value=''; document.getElementById('groupSubject').value='';
+  renderGroups();
+  addXP(5);
+}
+function renderGroups(){
+  const d=userData();
+  document.getElementById('groupsGrid').innerHTML=d.groups.map(g=>`
+    <div class="card group-card">
+      <div class="group-avatar">👥</div>
+      <div><h4 style="font-size:14px;">${g.name}</h4><p style="color:var(--muted); font-size:12px;">${g.subject} · ${g.members} members</p></div>
+    </div>`).join('');
+}
+
+/* ============ INIT ============ */
+window.addEventListener('load', boot);
+</script>
+</body>
+</html>
